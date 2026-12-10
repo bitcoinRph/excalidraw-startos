@@ -2,13 +2,13 @@ import {
   COLOR_CHARCOAL_BLACK,
   COLOR_VOICE_CALL,
   COLOR_WHITE,
-  THEME,
   UserIdleState,
+  sceneCoordsToViewportCoords,
 } from "@excalidraw/common";
 
 import { roundRect } from "./renderer/roundRect";
 
-import type { InteractiveCanvasRenderConfig } from "./scene/types";
+import type { RemoteCursors } from "./remoteCursors";
 import type {
   Collaborator,
   InteractiveCanvasAppState,
@@ -54,24 +54,40 @@ export const getNameInitial = (name?: string | null) => {
   ).toUpperCase();
 };
 
+/**
+ * Paints remote cursors at their current playback position.
+ *
+ * @returns whether a cursor is still moving and needs another frame
+ */
 export const renderRemoteCursors = ({
   context,
-  renderConfig,
+  remoteCursors,
   appState,
   normalizedWidth,
   normalizedHeight,
 }: {
   context: CanvasRenderingContext2D;
-  renderConfig: InteractiveCanvasRenderConfig;
+  remoteCursors: RemoteCursors;
   appState: InteractiveCanvasAppState;
   normalizedWidth: number;
   normalizedHeight: number;
-}) => {
-  // Paint remote pointers
-  for (const [socketId, pointer] of renderConfig.remotePointerViewportCoords) {
-    let { x, y } = pointer;
+}): boolean => {
+  const { cursors, moving } = remoteCursors.frame(
+    performance.now(),
+    appState.zoom.value,
+  );
 
+  for (const [socketId, cursor] of cursors) {
     const collaborator = appState.collaborators.get(socketId);
+    if (!collaborator || !cursor.renderCursor) {
+      continue;
+    }
+
+    // interpolated in scene coords, so our own pan/zoom never animates it
+    let { x, y } = sceneCoordsToViewportCoords(
+      { sceneX: cursor.x, sceneY: cursor.y },
+      appState,
+    );
 
     x -= appState.offsetLeft;
     y -= appState.offsetTop;
@@ -96,7 +112,7 @@ export const renderRemoteCursors = ({
     context.strokeStyle = background;
     context.fillStyle = background;
 
-    const userState = renderConfig.remotePointerUserStates.get(socketId);
+    const userState = collaborator.userState;
     const isInactive =
       isOutOfBounds ||
       userState === UserIdleState.IDLE ||
@@ -106,7 +122,7 @@ export const renderRemoteCursors = ({
       context.globalAlpha = 0.3;
     }
 
-    if (renderConfig.remotePointerButton.get(socketId) === "down") {
+    if (cursor.button === "down") {
       context.beginPath();
       context.arc(x, y, 15, 0, 2 * Math.PI, false);
       context.lineWidth = 3;
@@ -122,9 +138,7 @@ export const renderRemoteCursors = ({
       context.closePath();
     }
 
-    // TODO remove the dark theme color after we stop inverting canvas colors
-    const IS_SPEAKING_COLOR =
-      appState.theme === THEME.DARK ? "#2f6330" : COLOR_VOICE_CALL;
+    const IS_SPEAKING_COLOR = COLOR_VOICE_CALL;
 
     const isSpeaking = collaborator?.isSpeaking;
 
@@ -181,7 +195,7 @@ export const renderRemoteCursors = ({
       context.stroke();
     }
 
-    const username = renderConfig.remotePointerUsernames.get(socketId) || "";
+    const username = collaborator.username || "";
 
     if (!isOutOfBounds && username) {
       context.font = "600 12px sans-serif"; // font has to be set before context.measureText()
@@ -258,4 +272,6 @@ export const renderRemoteCursors = ({
     context.restore();
     context.closePath();
   }
+
+  return moving;
 };

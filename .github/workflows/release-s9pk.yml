@@ -16,7 +16,8 @@ on:
       - "packages/**"
       - "public/**"
       - "package.json"
-      - "yarn.lock"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/release-s9pk.yml"
   workflow_dispatch:
 

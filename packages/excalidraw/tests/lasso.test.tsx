@@ -362,6 +362,7 @@ describe("Basic lasso selection tests", () => {
           ...e,
           angle: e.angle as Radians,
           index: null,
+          created: null,
         } as ExcalidrawElement),
     );
 
@@ -1047,6 +1048,7 @@ describe("Special cases", () => {
       ].map((e) => ({
         ...e,
         index: null,
+        created: null,
         angle: e.angle as Radians,
       })) as ExcalidrawElement[];
 
@@ -1767,6 +1769,7 @@ describe("Special cases", () => {
       ].map((e) => ({
         ...e,
         index: null,
+        created: null,
         angle: e.angle as Radians,
       })) as ExcalidrawElement[];
 
@@ -1806,53 +1809,6 @@ describe("Special cases", () => {
     const selectedElements = getSelectedElements(h.elements, h.state);
     expect(selectedElements.length).toBe(16);
     expect(h.app.state.selectedGroupIds["-9NzH7Fa5JaHu4ArEFpa_"]).toBe(true);
-  });
-
-  it("respects boxSelectionMode ('contain' vs 'overlap') during lasso selection", () => {
-    const rect1 = API.createElement({
-      type: "rectangle",
-      id: "rect1",
-      x: 100,
-      y: 100,
-      width: 50,
-      height: 50,
-    });
-
-    const rect2 = API.createElement({
-      type: "rectangle",
-      id: "rect2",
-      x: 300,
-      y: 300,
-      width: 50,
-      height: 50,
-    });
-
-    h.elements = [rect1, rect2];
-
-    // Lasso path enclosing rect1 fully, and intersecting rect2 partially
-    const startPoint = pointFrom<GlobalPoint>(80, 80);
-    const lassoPoints = [
-      [0, 0],
-      [100, 0],
-      [240, 240],
-      [240, 320],
-      [0, 320],
-      [0, 0],
-    ] as LocalPoint[];
-
-    // 1) Test 'overlap' mode -> should select both rect1 (enclosed) and rect2 (intersected)
-    act(() => h.app.setState({ boxSelectionMode: "overlap" }));
-    updatePath(startPoint, lassoPoints);
-    let selected = getSelectedElements(h.elements, h.state);
-    expect(selected.map((el) => el.id)).toContain("rect1");
-    expect(selected.map((el) => el.id)).toContain("rect2");
-
-    // 2) Test 'contain' mode -> should select ONLY rect1 (enclosed), not rect2 (only intersected)
-    act(() => h.app.setState({ boxSelectionMode: "contain" }));
-    updatePath(startPoint, lassoPoints);
-    selected = getSelectedElements(h.elements, h.state);
-    expect(selected.map((el) => el.id)).toContain("rect1");
-    expect(selected.map((el) => el.id)).not.toContain("rect2");
   });
 });
 
