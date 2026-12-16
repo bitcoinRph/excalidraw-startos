@@ -13,6 +13,7 @@
 !scripts/
 !tsconfig.json
 !startos/api/
+!startos/engine/
 
 # keep (sub)sub directories at the end to exclude from explicit included
 # e.g. ./packages/excalidraw/{dist,node_modules}
