@@ -47,44 +47,57 @@ Packing requires a **packaging workspace** in the repo root (the parent of this 
 
 | Property      | Value                                                                     |
 | ------------- | ------------------------------------------------------------------------- |
-| Image         | Built from `../Dockerfile` (static app + nginx runtime + node for the API) |
+| Image         | Built from `../Dockerfile` (static app + nginx runtime + node for the engine) |
 | Architectures | x86_64, aarch64                                                            |
 
 | Daemon    | Command                                    | Purpose                                             |
 | --------- | ------------------------------------------ | --------------------------------------------------- |
-| `api`     | `node /usr/lib/excalidraw-api/server.mjs`  | Scenes API sidecar (`startos/api/server.mjs`)       |
-| `primary` | `nginx -g 'daemon off;'`                   | Serves the app; proxies `/api` to the sidecar       |
+| `api`     | `node /usr/lib/excalidraw-engine/main.mjs` | The engine (`startos/engine`): scenes API, diagram compiler/renderer, MCP, collaboration relay and storage, AI bridge |
+| `primary` | `nginx -g 'daemon off;'`                   | Serves the app (precompressed, cached); proxies `/api/`, `/mcp` and `/socket.io/` to the engine |
 
-Both daemons share the single `excalidraw-sub` subcontainer (so nginx reaches the API on localhost); `primary` requires `api`.
+Both daemons share the single `excalidraw-sub` subcontainer (so nginx reaches the engine on localhost); `primary` requires `api`.
+
+The web app is built with `VITE_APP_STORAGE_BACKEND=self-hosted` (see `excalidraw-app/vite-self-hosted.ts`): imports of `data/firebase` resolve to `data/selfHostedStorage.ts`, collaboration and share links point at the engine, and `index.html` drops the analytics script, the Excalidraw+ redirect and the Google Fonts preconnects. Source maps are removed and text assets are gzipped at build time.
 
 ## Volume and Data Layout
 
 | Volume    | Mount Point         | Purpose                                             |
 | --------- | ------------------- | --------------------------------------------------- |
-| `main`    | `/data`             | Server scenes live in `/data/scenes/*.excalidraw`   |
-| `startos` | _(never mounted)_   | `store.json` — the generated API token              |
+| `main`    | `/data`             | `/data/scenes/*.excalidraw` server scenes, with `.history/` (25 revisions per scene) and `.meta/` (generation source); `/data/shared/` encrypted collaboration rooms, files and share links |
+| `startos` | _(never mounted)_   | `store.json`: the generated API token and the AI settings |
 
 The browser canvas itself still lives in the **browser's** local storage on the client device; only scenes explicitly saved to the server (via the app's command palette or the API) are stored in `main`.
 
-## Scenes API
+## Engine (Scenes API, diagrams, MCP)
 
-A dependency-free Node server (`startos/api/server.mjs`) listening on port 3040 on all container interfaces. StartOS exposes it as a dedicated **Scenes API** interface for CLIs/scripts, and nginx also reverse-proxies it at the `/api` path of the UI port for same-origin browser use. Bearer-token auth (`Authorization: Bearer <token>`) fails closed (503) if no token is configured; `/api/health` is unauthenticated.
+`startos/engine` is a TypeScript service bundled with esbuild into one ESM file, together with the upstream element, layout and export code it uses, so server renders and generated scenes match the editor exactly. Its only runtime dependency outside the bundle is `@napi-rs/canvas` (native, installed for musl per architecture). It listens on port 3040 on all container interfaces. StartOS exposes it as the **Scenes API** interface; nginx also proxies it on the UI port.
 
-| Route                 | Method | Purpose                             |
-| --------------------- | ------ | ----------------------------------- |
-| `/api/health`         | GET    | Liveness + whether auth is set (no auth) |
-| `/api/scenes`         | GET    | List scenes (`name`, `size`, `modified`) |
-| `/api/scenes/<name>`  | GET    | Fetch the `.excalidraw` document    |
-| `/api/scenes/<name>`  | PUT    | Save/overwrite (valid JSON object required, 64 MB max) |
-| `/api/scenes/<name>`  | DELETE | Delete                              |
+Private routes need `Authorization: Bearer <token>` and fail closed (503) without a configured token. The OpenAPI description is served at `/api/openapi.json`.
 
-The web app integrates with the same API ("Save to server" / "Open from server" in the command palette — `excalidraw-app/components/ServerScenesDialog.tsx`, `excalidraw-app/data/serverScenes.ts`); the commands appear only when `/api/health` responds, so they never show on non-StartOS deployments.
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/api/health` | GET | Liveness, version, enabled features (no auth) |
+| `/api/scenes` | GET | List scenes; `?q=` searches names and text |
+| `/api/scenes/<name>` | GET, PUT, DELETE | Scene document; ETag, `If-None-Match`, `If-Match` (412) |
+| `/api/scenes/<name>/render.(png\|svg\|jpeg\|webp)` | GET | Render (`scale`, `maxSize`, `dark`, `background`, `padding`, `frame`, `embedFonts`) |
+| `/api/scenes/<name>/(outline\|summary\|source\|validate\|history)` | GET | Text outline, structured summary, generation source, quality checks, revisions |
+| `/api/scenes/<name>/(edit\|regenerate\|restore)` | POST | Edit operations by id; re-layout from new source; restore a revision |
+| `/api/diagrams` | POST | Compile Mermaid / graph spec / skeletons (saved when `name` is given) |
+| `/api/render`, `/api/validate` | POST | Stateless render / validation |
+| `/mcp`, `/api/mcp` | POST | MCP (Streamable HTTP, stateless JSON-RPC): `create_diagram`, `edit_diagram`, `update_diagram_source`, `get_diagram`, `render_diagram`, `list_diagrams`, `validate_diagram`, `diagram_history`, `delete_diagram` |
+| `/api/ai/v1/ai/...` | POST | Editor AI dialogs, streamed from the configured OpenAI-compatible server |
+| `/api/rooms/<id>`, `/api/files/...`, `/api/v2/...` | GET, PUT, POST | Collaboration rooms, files, share links: **public**, ciphertext only, size-capped, rate-limited, quota-bound |
+| `/socket.io/` | WebSocket | Live-collaboration relay (excalidraw-room protocol) |
+
+Tests: `cd startos/engine && npm ci && npm run build && npm test` (end-to-end against the built bundle; fonts come from `excalidraw-app/build` when present).
+
+The web app integrates with the scenes routes ("Save to server" / "Open from server": `excalidraw-app/components/ServerScenesDialog.tsx`, `excalidraw-app/data/serverScenes.ts`); the commands appear only when `/api/health` responds.
 
 ## File Models
 
 | File                       | Volume    | Contents                             |
 | -------------------------- | --------- | ------------------------------------ |
-| `store.json` (`storeJson`) | `startos` | `apiToken` — generated on first init |
+| `store.json` (`storeJson`) | `startos` | `apiToken` (generated on first init); `ai` (`baseUrl`, `model`, `visionModel`, `apiKey`) from Configure AI Model |
 
 ## Dependencies
 
@@ -108,7 +121,9 @@ Nothing to configure: install, start, open the address, draw. The API token is g
 | Action             | Id                 | Behavior                                        |
 | ------------------ | ------------------ | ----------------------------------------------- |
 | Show API Token     | `show-api-token`   | Displays the stored token (masked, copyable)    |
-| Rotate API Token   | `rotate-api-token` | Generates + stores a new token, returns it; the api daemon restarts via the reactive store read in `main.ts` |
+| Connect an AI Agent (MCP) | `connect-agent` | Shows the `claude mcp add` command with the token filled in |
+| Configure AI Model | `configure-ai`     | Sets (or clears) the OpenAI-compatible server and model for the editor's AI dialogs; the engine restarts |
+| Rotate API Token   | `rotate-api-token` | Generates + stores a new token, returns it; the engine restarts via the reactive store read in `main.ts` |
 
 ## Tasks
 
@@ -118,18 +133,19 @@ None.
 
 | Check     | Displayed       | Method                 |
 | --------- | --------------- | ---------------------- |
-| `api`     | "Scenes API"    | Port 3040 is listening |
+| `api`     | "Scenes API"    | Port 3040 is listening (the engine) |
 | `primary` | "Web Interface" | Port 80 is listening   |
 
 ## Backups and Restore
 
-`sdk.Backups.ofVolumes('main', 'startos')` — backups now contain the server scenes **and** the API token. The per-browser canvas is still client-side and never in backups.
+`sdk.Backups.ofVolumes('main', 'startos')`: backups contain the server scenes with their history, collaboration rooms and share links, the API token and the AI settings. The per-browser canvas is still client-side and never in backups.
 
 ## Limitations and Differences
 
-1. **No live collaboration.** Upstream's collab mode needs the separate `excalidraw-room` websocket server and an encrypted storage backend; this package serves the single-user app only.
-2. **The live canvas is client-side.** Only explicitly saved server scenes persist on the server; the working canvas remains in browser storage.
-3. **Excalidraw+** (the commercial cloud offering) is not part of the open-source app and not part of this package.
+1. **The live canvas is client-side.** Only explicitly saved server scenes persist on the server; the working canvas remains in browser storage.
+2. **Excalidraw+** (the commercial cloud offering) is not part of the open-source app; its upsell links remain in the UI but Export to Excalidraw+ fails with a clear error.
+3. **Library browsing** still opens libraries.excalidraw.com.
+4. **Shapes**: generated hexagon and database nodes render as rectangles (Excalidraw has no such shapes).
 
 ---
 
@@ -144,23 +160,29 @@ architectures:
 subcontainers:
   - excalidraw-sub # shared by both daemons
 daemons:
-  - api # node /usr/lib/excalidraw-api/server.mjs (port 3040, localhost)
+  - api # node /usr/lib/excalidraw-engine/main.mjs (port 3040)
   - primary # nginx, requires api
 volumes:
-  main: /data # server scenes in /data/scenes
+  main: /data # /data/scenes (+ .history, .meta), /data/shared (collaboration)
   startos: null # store.json (apiToken), never mounted
 file_models:
-  - store.json # { apiToken } on the startos volume
+  - store.json # { apiToken, ai } on the startos volume
 startos_managed_env_vars:
-  - EXCALIDRAW_API_TOKEN # from store.json, into the api daemon
+  - EXCALIDRAW_API_TOKEN # from store.json, into the engine
   - EXCALIDRAW_API_PORT # 3040
   - EXCALIDRAW_API_DATA # /data/scenes
+  - EXCALIDRAW_SHARED_DATA # /data/shared
+  - EXCALIDRAW_WEB_ROOT # /usr/share/nginx/html (fonts for rendering)
+  - EXCALIDRAW_AI_BASE_URL / _MODEL / _VISION_MODEL / _API_KEY # from store.json ai
+mcp_endpoint: <api or ui address>/mcp # bearer token
 dependencies: []
 interfaces:
   ui: { type: ui, port: 80 }
   api: { type: api, port: 3040, auth: bearer token }
 actions:
   - show-api-token
+  - connect-agent
+  - configure-ai
   - rotate-api-token
 tasks: []
 health_checks:

@@ -1,16 +1,18 @@
 # Excalidraw
 
-You've installed Excalidraw — an open-source virtual whiteboard with a hand-drawn aesthetic. There's nothing to configure: the service starts on its own and is immediately usable.
+You've installed Excalidraw, an open-source virtual whiteboard with a hand-drawn look, together with a diagram engine that lets AI agents and scripts create, edit and render diagrams on your server. Nothing needs configuring: the service starts on its own and is immediately usable.
 
 ## Documentation
 
-- [Excalidraw documentation](https://docs.excalidraw.com/) — upstream docs for the editor and its features.
-- [Excalidraw upstream repo](https://github.com/excalidraw/excalidraw) — the source this package builds.
+- [Excalidraw documentation](https://docs.excalidraw.com/): upstream docs for the editor and its features.
+- [Excalidraw upstream repo](https://github.com/excalidraw/excalidraw): the source this package builds.
 
 ## What you get on StartOS
 
-- **Your own Excalidraw instance**, served from your Start9 server — no reliance on excalidraw.com.
-- **Nothing to configure and no accounts** — open it and start drawing.
+- **Your own Excalidraw instance**, served from your Start9 server. The page loads nothing from third-party hosts: no analytics, no Google Fonts, no excalidraw.com services.
+- **Live collaboration and share links** that run on this server, end-to-end encrypted.
+- **A diagram engine for AI agents and scripts**: describe a diagram as Mermaid or as a list of nodes and edges, and the server lays it out, renders it, checks it and saves it.
+- **Optional local AI** for the editor's Text to diagram and Wireframe to code dialogs, using a model you run yourself.
 
 ## Getting started
 
@@ -20,44 +22,65 @@ You've installed Excalidraw — an open-source virtual whiteboard with a hand-dr
 
 ## Where your drawings live
 
-Excalidraw stores your active canvas **in your browser's local storage, on the device you're drawing from** — not on the server. This has two practical consequences:
+The canvas you are working on is kept **in your browser's local storage, on the device you're drawing from**. It does not sync between devices, and clearing your browser's site data clears it. Use **Export** (menu → Save to file) for anything important.
 
-- Drawings do not sync between devices or browsers. Each browser has its own canvas.
-- Clearing your browser's site data clears your canvas. Use **Export** (menu → Save to file) to keep `.excalidraw` files of anything important; you can re-open them from any device.
+To keep drawings on the server (and in StartOS backups), save them as **server scenes**: in the menu or the command palette (Ctrl/Cmd+P), use **Save to server** and **Open from server**. The first use asks for your **API token**: get it from **Actions → Show API Token** and paste it once; your browser remembers it. Every save keeps the previous version, so an agent or a mistake can always be undone.
 
-To keep drawings on the server (and in StartOS backups), save them as **server scenes** — from inside the app or via the API, below.
+## Live collaboration and share links
 
-## Server scenes (in the app)
+**Live collaboration** (the people icon) and **Share link** work as on excalidraw.com, but through this server. Drawings are encrypted in the browser with a key that stays in the link, so the server only stores ciphertext. Anyone you give a link to must be able to reach your server's Web UI address. Rooms nobody has used for 90 days are removed.
 
-This package adds optional server-side scene storage. In the whiteboard, open the **command palette** (Ctrl/Cmd+P) and use:
+## Connect an AI agent (MCP)
 
-- **Save to server** — store the current canvas as a named scene on your Start9 server.
-- **Open from server** — list your saved scenes and load one.
+Agents such as Claude Code can create and edit diagrams on this server through the Model Context Protocol. Run **Actions → Connect an AI Agent (MCP)**: it shows a ready-made command with your token. Replace `<address>` with the **Scenes API** address from the Interfaces section and run it, for example:
 
-The first use asks for your **API token** — get it from the service's **Actions → Show API Token** on StartOS and paste it once; your browser remembers it. Scenes saved this way live on the server's data volume and are included in StartOS backups.
+```sh
+claude mcp add --transport http excalidraw https://<scenes-api-address>/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+The agent can then:
+
+- **create** diagrams from Mermaid or a compact node/edge spec, in a hand-drawn (sketch), clean or technical style, and sees a PNG preview of each result;
+- **check** them: dangling arrows, overlapping shapes, low-contrast colors and text that does not fit are reported back;
+- **edit** by node id (relabel, recolor, move, resize, connect, add, delete), **render** PNG or SVG, **search** your scenes by their text, and **restore** earlier versions.
+
+Each diagram it saves comes with a link that opens it in the Web UI.
+
+## Local AI in the editor (optional)
+
+The editor's **Text to diagram** and **Wireframe to code** dialogs can use a model you run yourself. Run **Actions → Configure AI Model** and enter the address of any OpenAI-compatible server (for Ollama: `http://<host>:11434/v1`) and a model name. Your prompts and drawings go only to that server. The dialogs need the same API token as server scenes. Leave the address empty to turn AI off.
 
 ## Scenes API (for CLIs and scripts)
 
-The same storage is exposed as a small REST API through a dedicated **Scenes API** interface on the Dashboard. Use that interface address for CLIs and scripts; the Web UI still proxies the same API at `/api` for in-app server scenes. Every request needs the bearer token from **Actions → Show API Token**; rotate it any time with **Actions → Rotate API Token**.
+Everything above is also a REST API on the **Scenes API** interface (the Web UI proxies it at `/api` too). Every request except `/api/health` needs the bearer token from **Actions → Show API Token**; rotate it any time with **Actions → Rotate API Token**. The full description is at `/api/openapi.json`.
 
 ```sh
-BASE=http://<scenes-api-interface-address>   # Scenes API interface address, no trailing slash
+BASE=https://<scenes-api-address>   # no trailing slash
 TOKEN=<from Show API Token>
+AUTH="Authorization: Bearer $TOKEN"
 
-curl -H "Authorization: Bearer $TOKEN" $BASE/api/scenes                    # list scenes
-curl -H "Authorization: Bearer $TOKEN" -T drawing.excalidraw \
-     -X PUT $BASE/api/scenes/drawing                                      # upload/save
-curl -H "Authorization: Bearer $TOKEN" -o drawing.excalidraw \
-     $BASE/api/scenes/drawing                                             # download
-curl -H "Authorization: Bearer $TOKEN" -X DELETE $BASE/api/scenes/drawing # delete
-curl $BASE/api/health                                                     # no auth needed
+# create a diagram from Mermaid and save it as "pipeline"
+curl -H "$AUTH" -H 'content-type: application/json' $BASE/api/diagrams \
+  -d '{"name":"pipeline","style":"clean","mermaid":"flowchart LR\n a[Ingest] --> b{Valid?}\n b -->|yes| c[(Store)]"}'
+
+curl -H "$AUTH" -o pipeline.png "$BASE/api/scenes/pipeline/render.png"   # render (also .svg .jpeg .webp)
+curl -H "$AUTH" $BASE/api/scenes/pipeline/outline                        # compact text outline
+curl -H "$AUTH" $BASE/api/scenes/pipeline/validate                       # quality checks
+curl -H "$AUTH" "$BASE/api/scenes?q=postgres"                            # search
+curl -H "$AUTH" -T drawing.excalidraw -X PUT $BASE/api/scenes/drawing    # upload a file
+curl -H "$AUTH" -o drawing.excalidraw $BASE/api/scenes/drawing           # download
+curl -H "$AUTH" $BASE/api/scenes/drawing/history                         # saved versions
 ```
 
-Scene names may contain letters, digits, spaces, and `. _ ( ) -` (max 128 characters); uploads must be valid `.excalidraw` JSON.
+Scene names may contain letters, digits, spaces and `. _ ( ) -` (up to 128 characters).
 
-Because scenes are stored on the service's data volume, **StartOS backups now include your server scenes** (but still not the per-browser canvas — save or export anything important).
+## Backups
+
+StartOS backups include your server scenes with their history, collaboration rooms and share links, the API token and the AI settings. The per-browser canvas is not on the server: save or export anything important.
 
 ## Limitations
 
-- **Live collaboration is not included.** The "Live collaboration" feature requires Excalidraw's separate collaboration room server and encrypted storage backend, which this package does not bundle. Everything single-user works fully offline on your server.
-- **Excalidraw+ features** (cloud workspaces, presentations) are part of the commercial excalidraw.com offering and are not part of the open-source app.
+- **Excalidraw+ features** (cloud workspaces, presentations, Export to Excalidraw+) belong to the commercial excalidraw.com service and do not work here.
+- **The public library browser** ("Browse libraries") still links to libraries.excalidraw.com.
+- Diagram shapes come from Excalidraw: hexagon and database nodes are drawn as rectangles.

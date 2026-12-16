@@ -11,6 +11,7 @@ import { woff2BrowserPlugin } from "../scripts/woff2/woff2-vite-plugins";
 
 import { APP_ROUTES } from "./app_routes";
 import { MERMAID_CHUNKS_LIST_NAME } from "./data/cacheMermaidChunks";
+import { selfHostedPlugin } from "./vite-self-hosted";
 
 import type { Plugin, Rollup } from "vite";
 
@@ -215,6 +216,7 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit: 0,
     },
     plugins: [
+      selfHostedPlugin(envVars.VITE_APP_STORAGE_BACKEND === "self-hosted"),
       Sitemap({
         hostname: "https://excalidraw.com",
         outDir: "build",
@@ -223,7 +225,9 @@ export default defineConfig(({ mode }) => {
         // its static in public folder
         generateRobotsTxt: false,
       }),
-      woff2BrowserPlugin(),
+      woff2BrowserPlugin({
+        localFonts: envVars.VITE_APP_STORAGE_BACKEND === "self-hosted",
+      }),
       lazyChunksPlugin(
         /[\\/]node_modules[\\/]@excalidraw[\\/]mermaid-to-excalidraw[\\/]/,
         mermaidChunkFileNames,

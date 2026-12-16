@@ -16,7 +16,14 @@ import type { StreamChunk } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { cacheMermaidChunks } from "../data/cacheMermaidChunks";
+import { getServerScenesToken } from "../data/serverScenes";
 import { TTDIndexedDBAdapter } from "../data/TTDStorage";
+
+// the self-hosted AI bridge takes the same token as the scenes API
+const aiAuthHeaders = (): Record<string, string> => {
+  const token = getServerScenesToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
 
 export const AIComponents = ({
   excalidrawAPI,
@@ -71,6 +78,7 @@ export const AIComponents = ({
               headers: {
                 Accept: "text/event-stream",
                 "Content-Type": "application/json",
+                ...aiAuthHeaders(),
               },
               body: JSON.stringify({
                 texts: textFromFrameChildren,
@@ -175,6 +183,7 @@ export const AIComponents = ({
             onStreamCreated,
             extractRateLimits: true,
             signal,
+            headers: aiAuthHeaders(),
           });
 
           return result;

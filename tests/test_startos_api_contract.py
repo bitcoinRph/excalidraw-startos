@@ -10,10 +10,10 @@ def read(rel: str) -> str:
 
 
 class StartosApiContractTest(unittest.TestCase):
-    def test_current_package_version_supersedes_bad_0181_release(self):
+    def test_current_package_version_is_the_engine_release(self):
         current = read('startos/startos/versions/current.ts')
-        self.assertIn("version: '0.18.1:2'", current)
-        self.assertIn('separate StartOS API interface', current)
+        self.assertIn("packageVersion = '0.18.1:5'", current)
+        self.assertIn('version: packageVersion', current)
 
     def test_api_has_separate_startos_binding_for_cli_discovery(self):
         interfaces = read('startos/startos/interfaces.ts')
@@ -32,13 +32,18 @@ class StartosApiContractTest(unittest.TestCase):
 
     def test_nginx_still_proxies_api_for_same_origin_browser_use(self):
         nginx = read('startos/api/nginx-default.conf')
-        self.assertIn('location /api', nginx)
+        self.assertIn('location /api/', nginx)
+        self.assertIn('location = /mcp', nginx)
+        self.assertIn('location /socket.io/', nginx)
         self.assertIn('proxy_pass http://127.0.0.1:3040;', nginx)
 
-    def test_api_server_listens_on_all_container_interfaces(self):
-        server = read('startos/api/server.mjs')
-        self.assertIn("server.listen(PORT, '0.0.0.0'", server)
-        self.assertNotIn("server.listen(PORT, '127.0.0.1'", server)
+    def test_engine_listens_on_all_container_interfaces(self):
+        engine = read('startos/engine/src/main.ts')
+        self.assertIn('process.env.EXCALIDRAW_API_HOST || "0.0.0.0"', engine)
+        self.assertIn('server.listen(PORT, HOST', engine)
+        main = read('startos/startos/main.ts')
+        self.assertIn("'/usr/lib/excalidraw-engine/main.mjs'", main)
+        self.assertNotIn('EXCALIDRAW_API_HOST', main)
 
     def test_web_ui_exposes_server_scene_browser_in_main_menu(self):
         menu = read('excalidraw-app/components/AppMainMenu.tsx')
