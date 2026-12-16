@@ -12,7 +12,7 @@ def read(rel: str) -> str:
 class StartosApiContractTest(unittest.TestCase):
     def test_current_package_version_is_the_engine_release(self):
         current = read('startos/startos/versions/current.ts')
-        self.assertIn("packageVersion = '0.18.1:5'", current)
+        self.assertIn("packageVersion = '0.18.1:6'", current)
         self.assertIn('version: packageVersion', current)
 
     def test_api_has_separate_startos_binding_for_cli_discovery(self):

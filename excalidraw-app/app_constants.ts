@@ -55,6 +55,11 @@ export const COOKIES = {
   AUTH_STATE_COOKIE: "excplus-auth",
 } as const;
 
+// StartOS build (VITE_APP_STORAGE_BACKEND=self-hosted): no Excalidraw+
+// promotions, sign-up links or export-to-Excalidraw+ entries
+export const isSelfHosted =
+  import.meta.env.VITE_APP_STORAGE_BACKEND === "self-hosted";
+
 export const isExcalidrawPlusSignedUser = document.cookie.includes(
   COOKIES.AUTH_STATE_COOKIE,
 );

@@ -81,6 +81,6 @@ StartOS backups include your server scenes with their history, collaboration roo
 
 ## Limitations
 
-- **Excalidraw+ features** (cloud workspaces, presentations, Export to Excalidraw+) belong to the commercial excalidraw.com service and do not work here.
+- **Excalidraw+ features** (cloud workspaces, comments, presentations) belong to the commercial excalidraw.com service and are not part of this package; their links and promotions are hidden.
 - **The public library browser** ("Browse libraries") still links to libraries.excalidraw.com.
 - Diagram shapes come from Excalidraw: hexagon and database nodes are drawn as rectangles.

@@ -57,7 +57,7 @@ Packing requires a **packaging workspace** in the repo root (the parent of this 
 
 Both daemons share the single `excalidraw-sub` subcontainer (so nginx reaches the engine on localhost); `primary` requires `api`.
 
-The web app is built with `VITE_APP_STORAGE_BACKEND=self-hosted` (see `excalidraw-app/vite-self-hosted.ts`): imports of `data/firebase` resolve to `data/selfHostedStorage.ts`, collaboration and share links point at the engine, and `index.html` drops the analytics script, the Excalidraw+ redirect and the Google Fonts preconnects. Source maps are removed and text assets are gzipped at build time.
+The web app is built with `VITE_APP_STORAGE_BACKEND=self-hosted` (see `excalidraw-app/vite-self-hosted.ts`): imports of `data/firebase` resolve to `data/selfHostedStorage.ts`, collaboration and share links point at the engine, and `index.html` drops the analytics script, the Excalidraw+ redirect and the Google Fonts preconnects, fonts are served from the app itself, and Excalidraw+ links and promotions are hidden. Source maps are removed and text assets are gzipped at build time.
 
 ## Volume and Data Layout
 
@@ -143,7 +143,7 @@ None.
 ## Limitations and Differences
 
 1. **The live canvas is client-side.** Only explicitly saved server scenes persist on the server; the working canvas remains in browser storage.
-2. **Excalidraw+** (the commercial cloud offering) is not part of the open-source app; its upsell links remain in the UI but Export to Excalidraw+ fails with a clear error.
+2. **Excalidraw+** (the commercial cloud offering) is not part of the open-source app; the self-hosted build hides its links, promotions, sidebar tabs and export options (`isSelfHosted` in `excalidraw-app/app_constants.ts`).
 3. **Library browsing** still opens libraries.excalidraw.com.
 4. **Shapes**: generated hexagon and database nodes render as rectangles (Excalidraw has no such shapes).
 
