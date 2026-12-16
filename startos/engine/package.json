@@ -1,0 +1,15 @@
+{
+  "name": "excalidraw-startos-engine",
+  "private": true,
+  "type": "module",
+  "description": "Server-side engine for the Excalidraw StartOS service: scenes API, diagram compiler, headless renderer, MCP endpoint, collaboration relay and local AI bridge",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "linkedom": "0.18.15",
+    "socket.io": "4.8.4"
+  }
+}
