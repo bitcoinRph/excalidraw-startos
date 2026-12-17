@@ -1,0 +1,7 @@
+{
+  "approvedStableSignerSha256": "425741026692010a029be61e5627fd5c97f1b359ba92b30bae5e18216e6a59b7",
+  "publicKeyRawHex": "0a3f57028fccf4142151d80146cee368bf884e156b43ed30f91e64e327a90924",
+  "label": "Freehold shared publisher",
+  "decidedOn": "2026-12-17",
+  "note": "Approved publisher for every Freehold StartOS package. A release must be signed by this key. CI checks this file against itself and against any built s9pk; .github/scripts/test_approved_signer.py fails if the identity is changed without review."
+}
