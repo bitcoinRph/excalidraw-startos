@@ -1,0 +1,35 @@
+name: Approved signer
+
+# Refuses any publisher key but the approved Freehold publisher. No secrets are
+# used here, so this job is safe to run on every push and pull request.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: The approved publisher identity is unchanged
+        run: python3 -I -B .github/scripts/test_approved_signer.py
+      - name: The pin file agrees with itself
+        run: python3 -I -B .github/scripts/check_approved_signer.py
+      - name: Any built s9pk carries the approved publisher
+        run: |
+          shopt -s nullglob globstar
+          packages=(*.s9pk **/*.s9pk)
+          if [ ${#packages[@]} -eq 0 ]; then
+            echo "No s9pk in the tree; nothing more to check here."
+            exit 0
+          fi
+          args=()
+          for p in "${packages[@]}"; do args+=(--s9pk "$p"); done
+          python3 -I -B .github/scripts/check_approved_signer.py "${args[@]}"
